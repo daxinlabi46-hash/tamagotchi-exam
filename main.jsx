@@ -1050,4 +1050,92 @@ function App() {
         }
         .task-modal-head h2 {
           margin:0;
-       
+       .task-modal-head h2 {
+          margin:0;
+        }
+      `}</style>
+    </div>
+  )
+}
+
+createRoot(document.getElementById('root')).render(<App />).-modal-head h2 {
+          margin:0;
+        }
+      `}</style>
+    </div>
+  )
+}
+
+createRoot(document.getElementById('root')).render(<App />).task-modal-head h2 {
+          margin:0;
+        }
+      `}</style>
+    </div>
+  )
+}
+
+createRoot(document.getElementById('root')).render(<App />)task-modal-head h2 {
+          margin:0;
+        }
+      `}</style>
+    </div>
+  )
+}
+
+createRoot(document.getElementById('root')).render(<App />)-modal-head h2 {
+          margin:0;
+        }
+      `}</style>
+    </div>
+  )
+}
+
+createRoot(document.getElementById('root')).render(<App />)modal-head h2 {
+          margin:0;
+        }
+      `}</style>
+    </div>
+  )
+}
+
+createRoot(document.getElementById('root')).render(<App />)margin:0;
+        }
+      `}</style>
+    </div>
+  )
+}
+
+createRoot(document.getElementById('root')).render(<App />):0;
+        }
+      `}</style>
+    </div>
+  )
+}
+
+createRoot(document.getElementById('root')).render(<App />)0;
+        }
+      `}</style>
+    </div>
+  )
+}
+
+createRoot(document.getElementById('root')).render(<App />);
+        }
+      `}</style>
+    </div>
+  )
+}
+
+createRoot(document.getElementById('root')).render(<App />)}
+      `}</style>
+    </div>
+  )
+}
+
+createRoot(document.getElementById('root')).render(<App />)}
+      `}</style>
+    </div>
+  )
+}
+
+createRoot(document.getElementById('root')).render(<App />)
