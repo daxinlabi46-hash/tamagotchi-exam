@@ -1,0 +1,25 @@
+{
+  "name": "小宠物的考试日记",
+  "short_name": "考试宠物",
+  "description": "拓麻歌子主题的考试复习伙伴",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fff8f4",
+  "theme_color": "#f7b7c8",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
