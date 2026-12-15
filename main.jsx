@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import {
   PawPrint, Heart, Utensils, BookOpen, CalendarDays, Sparkles,
-  Check, Plus, RotateCcw, Download, Star, ChevronLeft, ChevronRight,
+  Check, Plus, RotateCcw, Download, ChevronLeft, ChevronRight,
   Trash2, Pencil, X, Bell, Clock
 } from 'lucide-react'
 import './style.css'
@@ -133,7 +133,6 @@ const readStore = () => {
 
     const done = { ...(data.done || {}) }
 
-    // 兼容旧版固定任务的打卡记录
     Object.entries(plan).forEach(([date,list]) => {
       list.forEach((task,index) => {
         const oldKey = `${date}-${index}-${task[0]}`
@@ -173,7 +172,7 @@ function App() {
     return today < '2026-12-16' ? '2026-12-16' : today
   })
 
-  const [weekStart,setWeekStart] = useState('2026-12-16')
+  const [weekStart,setWeekStart] = useState('2026-12-14')
   const [tab,setTab] = useState('today')
   const [installPrompt,setInstallPrompt] = useState(null)
 
@@ -219,7 +218,6 @@ function App() {
     return () => window.removeEventListener('beforeinstallprompt',handler)
   },[])
 
-  // 所有考试：原有考试 + 自定义考试
   const exams = useMemo(() => {
     const base = examList
       .map((exam,index) => {
@@ -244,7 +242,6 @@ function App() {
     )
   },[store.examOverrides,store.deletedExams,store.customExams])
 
-  // 所有任务：原有任务 + 自定义任务
   const tasks = useMemo(() => {
     const base = []
 
@@ -436,9 +433,11 @@ function App() {
 
     if (editingId) {
       if (editingBase) {
-        const originalDate = editingId.split('-').slice(1,4).join('-')
-        const index = Number(editingId.split('-').at(-1))
+        const parts = editingId.split('-')
+        const originalDate = parts.slice(1,4).join('-')
+        const index = Number(parts[4])
         const original = plan[originalDate]?.[index]
+
         oldTask = {
           ...(original ? {
             name:original[0],
@@ -454,11 +453,11 @@ function App() {
       }
     }
 
-    let notifId = null
-
     if (oldTask?.notifId) {
       await cancelNotification(oldTask.notifId)
     }
+
+    let notifId = null
 
     if (remind) {
       try {
@@ -750,7 +749,7 @@ function App() {
                 const weekdays = ['日','一','二','三','四','五','六']
 
                 return (
-                  <button key={key} className={selected===key?'chosen':''} onClick={() => setSelected(key)}>
+                  <button key={key} className={selected===key?'chosen':''} onClick={() => changeSelectedDate(key)}>
                     <small>{weekdays[d.getDay()]}</small>
                     <b>{d.getDate()}</b>
                     <i className={examHasDate(key)?'has-exam':''}/>
@@ -1050,92 +1049,7 @@ function App() {
         }
         .task-modal-head h2 {
           margin:0;
-       .task-modal-head h2 {
-          margin:0;
+          font-size:20px;
+          color:#76566a;
         }
-      `}</style>
-    </div>
-  )
-}
-
-createRoot(document.getElementById('root')).render(<App />).-modal-head h2 {
-          margin:0;
-        }
-      `}</style>
-    </div>
-  )
-}
-
-createRoot(document.getElementById('root')).render(<App />).task-modal-head h2 {
-          margin:0;
-        }
-      `}</style>
-    </div>
-  )
-}
-
-createRoot(document.getElementById('root')).render(<App />)task-modal-head h2 {
-          margin:0;
-        }
-      `}</style>
-    </div>
-  )
-}
-
-createRoot(document.getElementById('root')).render(<App />)-modal-head h2 {
-          margin:0;
-        }
-      `}</style>
-    </div>
-  )
-}
-
-createRoot(document.getElementById('root')).render(<App />)modal-head h2 {
-          margin:0;
-        }
-      `}</style>
-    </div>
-  )
-}
-
-createRoot(document.getElementById('root')).render(<App />)margin:0;
-        }
-      `}</style>
-    </div>
-  )
-}
-
-createRoot(document.getElementById('root')).render(<App />):0;
-        }
-      `}</style>
-    </div>
-  )
-}
-
-createRoot(document.getElementById('root')).render(<App />)0;
-        }
-      `}</style>
-    </div>
-  )
-}
-
-createRoot(document.getElementById('root')).render(<App />);
-        }
-      `}</style>
-    </div>
-  )
-}
-
-createRoot(document.getElementById('root')).render(<App />)}
-      `}</style>
-    </div>
-  )
-}
-
-createRoot(document.getElementById('root')).render(<App />)}
-      `}</style>
-    </div>
-  )
-}
-
-createRoot(document.getElementById('root')).render(<App />)
+  
