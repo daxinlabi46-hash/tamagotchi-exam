@@ -1052,4 +1052,9 @@ function App() {
           font-size:20px;
           color:#76566a;
         }
-  
+  `}</style>
+    </div>
+  )
+}
+
+createRoot(document.getElementById('root')).render(<App />)
