@@ -1,0 +1,8 @@
+{
+  "appId": "com.daxinlabi46.tamagotchi",
+  "appName": "糯米团子考试日记",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}
