@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { LocalNotifications } from '@capacitor/local-notifications'
 import {
   PawPrint, Heart, Utensils, BookOpen, CalendarDays, Sparkles,
-  Check, Plus, RotateCcw, Download, Star, ChevronLeft, ChevronRight
+  Check, Plus, RotateCcw, Download, Star, ChevronLeft, ChevronRight,
+  Trash2, Pencil, X, Bell, Clock
 } from 'lucide-react'
 import './style.css'
 
@@ -95,35 +97,95 @@ const todayKey = () => {
 
 const fmt = d => `${Number(d.slice(5,7))}月${Number(d.slice(8,10))}日`
 
+// 兼容旧版：旧自定义任务是字符串，新版改为对象
 const readStore = () => {
  try {
-  return JSON.parse(localStorage.getItem('tama-exam-data') || '{}')
+  const data = JSON.parse(localStorage.getItem('tama-exam-data') || '{}')
+  const custom = {}
+
+  Object.entries(data.custom || {}).forEach(([date, list]) => {
+   custom[date] = (list || []).map((item, index) => {
+    if (typeof item === 'string') {
+     return {
+      id: `old-${date}-${index}`,
+      name: item,
+      startTime: '',
+      endTime: '',
+      remind: false,
+      notifId: null
+     }
+    }
+    return item
+   })
+  })
+
+  return { ...data, custom, done: data.done || {} }
  } catch {
-  return {}
+  return { custom:{}, done:{} }
  }
+}
+
+const makeId = () =>
+ `task-${Date.now()}-${Math.random().toString(36).slice(2,8)}`
+
+const makeNotifId = () =>
+ Math.floor(Date.now() % 2000000000) + 1
+
+const timeToMinutes = time => {
+ if (!time) return 0
+ const [h,m] = time.split(':').map(Number)
+ return h * 60 + m
 }
 
 function App() {
  const [store, setStore] = useState(readStore)
- const [selected, setSelected] = useState(todayKey() < '2026-12-16' ? '2026-12-16' : todayKey())
+ const [selected, setSelected] = useState(
+  todayKey() < '2026-12-16' ? '2026-12-16' : todayKey()
+ )
  const [weekStart, setWeekStart] = useState('2026-12-16')
  const [tab, setTab] = useState('today')
- const [custom, setCustom] = useState('')
  const [installPrompt, setInstallPrompt] = useState(null)
+
+ const [editorOpen, setEditorOpen] = useState(false)
+ const [editingId, setEditingId] = useState(null)
+ const [taskName, setTaskName] = useState('')
+ const [taskDate, setTaskDate] = useState(todayKey())
+ const [startTime, setStartTime] = useState('19:00')
+ const [endTime, setEndTime] = useState('19:30')
+ const [remind, setRemind] = useState(true)
+
+ const [notice, setNotice] = useState('')
 
  const today = todayKey()
 
+ const customTasks = store.custom?.[selected] || []
+
  const tasks = useMemo(() => {
-  const base = plan[selected] || []
-  return [
-   ...base,
-   ...(store.custom?.[selected] || []).map(t => [t,'自定义复习任务',30])
-  ]
+  const base = (plan[selected] || []).map((t,i) => ({
+   id: `base-${selected}-${i}`,
+   name: t[0],
+   description: t[1],
+   duration: t[2],
+   isCustom: false
+  }))
+
+  const custom = (store.custom?.[selected] || []).map(t => ({
+   ...t,
+   description: '自定义复习任务',
+   duration: t.startTime && t.endTime
+    ? Math.max(0, timeToMinutes(t.endTime) - timeToMinutes(t.startTime))
+    : 30,
+   isCustom: true
+  }))
+
+  return [...base, ...custom]
  }, [selected, store.custom])
 
- const doneCount = Object.keys(store.done || {}).filter(k => store.done[k]).length
+ const doneCount = Object.values(store.done || {})
+  .filter(Boolean).length
+
  const totalCount =
-  Object.values(plan).reduce((n, a) => n + a.length, 0) +
+  Object.values(plan).reduce((n,a) => n + a.length, 0) +
   Object.values(store.custom || {}).reduce((n,a) => n + a.length, 0)
 
  const progress = Math.min(
@@ -131,7 +193,12 @@ function App() {
   Math.round(doneCount / Math.max(totalCount,1) * 100)
  )
 
- const petStage = progress >= 70 ? '成熟期' : progress >= 30 ? '成长期' : '幼年期'
+ const petStage = progress >= 70
+  ? '成熟期'
+  : progress >= 30
+   ? '成长期'
+   : '幼年期'
+
  const petMood = progress >= 70
   ? '今天也很可靠！'
   : progress >= 30
@@ -151,13 +218,8 @@ function App() {
   window.addEventListener('beforeinstallprompt', handler)
 
   if ('serviceWorker' in navigator) {
-   navigator.serviceWorker.register('./sw.js', { scope: './' })
-    .then(reg => {
-     console.log('Service Worker 注册成功：', reg.scope)
-    })
-    .catch(err => {
-     console.error('Service Worker 注册失败：', err)
-    })
+   navigator.serviceWorker.register('./sw.js', { scope:'./' })
+    .catch(err => console.error('Service Worker 注册失败：', err))
   }
 
   return () => {
@@ -175,21 +237,159 @@ function App() {
   }))
  }
 
- const addTask = () => {
-  if (!custom.trim()) return
+ const openAdd = () => {
+  setEditingId(null)
+  setTaskName('')
+  setTaskDate(selected)
+  setStartTime('19:00')
+  setEndTime('19:30')
+  setRemind(true)
+  setEditorOpen(true)
+ }
 
-  setStore(s => ({
-   ...s,
-   custom: {
-    ...s.custom,
-    [selected]: [
-     ...(s.custom?.[selected] || []),
-     custom.trim()
-    ]
+ const openEdit = task => {
+  setEditingId(task.id)
+  setTaskName(task.name)
+  setTaskDate(selected)
+  setStartTime(task.startTime || '19:00')
+  setEndTime(task.endTime || '19:30')
+  setRemind(task.remind !== false)
+  setEditorOpen(true)
+ }
+
+ const cancelNotification = async id => {
+  if (!id) return
+  try {
+   await LocalNotifications.cancel({
+    notifications: [{ id:Number(id) }]
+   })
+  } catch (err) {
+   console.log('取消提醒：', err)
+  }
+ }
+
+ const scheduleNotification = async (id, name, date, time) => {
+  const [year,month,day] = date.split('-').map(Number)
+  const [hour,minute] = time.split(':').map(Number)
+  const at = new Date(year, month-1, day, hour, minute, 0)
+
+  if (at.getTime() <= Date.now()) {
+   throw new Error('提醒时间必须晚于当前时间')
+  }
+
+  let permission = await LocalNotifications.checkPermissions()
+
+  if (permission.display !== 'granted') {
+   permission = await LocalNotifications.requestPermissions()
+  }
+
+  if (permission.display !== 'granted') {
+   throw new Error('你没有允许通知权限，任务已保存，但不会弹出提醒')
+  }
+
+  const notificationId = makeNotifId()
+
+  await LocalNotifications.schedule({
+   notifications: [{
+    id: notificationId,
+    title: '糯米团子提醒你学习啦！',
+    body: `现在开始：${name}`,
+    schedule: { at },
+    sound: 'default'
+   }]
+  })
+
+  return notificationId
+ }
+
+ const saveTask = async () => {
+  const name = taskName.trim()
+
+  if (!name) {
+   alert('请先填写任务名称')
+   return
+  }
+
+  if (!taskDate || !startTime || !endTime) {
+   alert('请填写日期、开始时间和结束时间')
+   return
+  }
+
+  if (timeToMinutes(endTime) <= timeToMinutes(startTime)) {
+   alert('结束时间必须晚于开始时间')
+   return
+  }
+
+  const oldTask = editingId
+   ? (store.custom?.[selected] || []).find(t => t.id === editingId)
+   : null
+
+  let notifId = oldTask?.notifId || null
+
+  if (oldTask?.notifId) {
+   await cancelNotification(oldTask.notifId)
+   notifId = null
+  }
+
+  if (remind) {
+   try {
+    notifId = await scheduleNotification(
+     makeNotifId(), name, taskDate, startTime
+    )
+   } catch (err) {
+    setNotice(err.message || '通知设置失败')
+    notifId = null
    }
-  }))
+  }
 
-  setCustom('')
+  const newTask = {
+   id: editingId || makeId(),
+   name,
+   startTime,
+   endTime,
+   remind,
+   notifId
+  }
+
+  setStore(s => {
+   const nextCustom = { ...s.custom }
+   const oldList = [...(nextCustom[taskDate] || [])]
+
+   if (editingId) {
+    // 编辑时允许把任务移动到另一个日期
+    Object.keys(nextCustom).forEach(date => {
+     nextCustom[date] = (nextCustom[date] || [])
+      .filter(t => t.id !== editingId)
+    })
+   }
+
+   nextCustom[taskDate] = editingId
+    ? [...(nextCustom[taskDate] || []), newTask]
+    : [...oldList, newTask]
+
+   return { ...s, custom:nextCustom }
+  })
+
+  setSelected(taskDate)
+  setEditorOpen(false)
+  setEditingId(null)
+ }
+
+ const deleteTask = async task => {
+  if (!confirm(`确定删除「${task.name}」吗？`)) return
+
+  await cancelNotification(task.notifId)
+
+  setStore(s => {
+   const nextCustom = { ...s.custom }
+   nextCustom[selected] = (nextCustom[selected] || [])
+    .filter(t => t.id !== task.id)
+
+   const nextDone = { ...s.done }
+   delete nextDone[task.id]
+
+   return { ...s, custom:nextCustom, done:nextDone }
+  })
  }
 
  const install = async () => {
@@ -203,19 +403,38 @@ function App() {
   setInstallPrompt(null)
  }
 
- const reset = () => {
-  if (confirm('确定要清空本机保存的打卡记录吗？')) {
-   setStore({})
+ const reset = async () => {
+  if (!confirm('确定要清空本机保存的打卡记录和自定义任务吗？')) return
+
+  try {
+   const pending = await LocalNotifications.getPending()
+   if (pending.notifications.length) {
+    await LocalNotifications.cancel({
+     notifications: pending.notifications.map(n => ({ id:n.id }))
+    })
+   }
+  } catch (err) {
+   console.log(err)
   }
+
+  setStore({ custom:{}, done:{} })
  }
 
  const upcoming = examList
   .filter(e => e.date >= today)
   .sort((a,b) => a.date.localeCompare(b.date))
 
- const dayTasksDone = tasks.filter((t,i) =>
-  store.done?.[`${selected}-${i}-${t[0]}`]
+ const dayTasksDone = tasks.filter(t =>
+  !!store.done?.[t.id]
  ).length
+
+ const changeWeek = offset => {
+  const d = new Date(weekStart + 'T12:00:00')
+  d.setDate(d.getDate() + offset * 7)
+  const key = d.toISOString().slice(0,10)
+  setWeekStart(key)
+  setSelected(key)
+ }
 
  return (
   <div className="app-shell">
@@ -244,7 +463,7 @@ function App() {
         <img
          className="pet-art"
          src="./tama-chibi.png"
-         alt="戴黑框眼镜、穿蓝白运动上衣的Q版糯米团子"
+         alt="糯米团子"
         />
        </div>
        <div className="device-buttons"><i></i><i></i><i></i></div>
@@ -297,37 +516,19 @@ function App() {
       </div>
 
       <div className="week-nav">
-       <button
-        aria-label="上一周"
-        onClick={() => {
-         const d = new Date(weekStart+'T12:00:00')
-         d.setDate(d.getDate()-7)
-         const k = d.toISOString().slice(0,10)
-         setWeekStart(k)
-         setSelected(k)
-        }}
-       >
+       <button aria-label="上一周" onClick={() => changeWeek(-1)}>
         <ChevronLeft size={15}/>
        </button>
 
        <span>
-        {fmt(weekStart)} — {fmt((() => {
+        {fmt(weekStart)} — {(() => {
          const d = new Date(weekStart+'T12:00:00')
          d.setDate(d.getDate()+6)
-         return d.toISOString().slice(0,10)
-        })())}
+         return fmt(d.toISOString().slice(0,10))
+        })()}
        </span>
 
-       <button
-        aria-label="下一周"
-        onClick={() => {
-         const d = new Date(weekStart+'T12:00:00')
-         d.setDate(d.getDate()+7)
-         const k = d.toISOString().slice(0,10)
-         setWeekStart(k)
-         setSelected(k)
-        }}
-       >
+       <button aria-label="下一周" onClick={() => changeWeek(1)}>
         <ChevronRight size={15}/>
        </button>
       </div>
@@ -357,25 +558,57 @@ function App() {
       </div>
 
       <div className="task-list">
-       {tasks.length ? tasks.map((t,i) => {
-        const key = `${selected}-${i}-${t[0]}`
-        const checked = !!store.done?.[key]
+       {tasks.length ? tasks.map(task => {
+        const checked = !!store.done?.[task.id]
 
         return (
-         <button
-          className={`task ${checked?'checked':''}`}
-          key={key}
-          onClick={() => toggleTask(key)}
+         <div
+          className={`task task-row ${checked?'checked':''}`}
+          key={task.id}
          >
-          <span className="check">
-           {checked ? <Check size={15}/> : null}
-          </span>
-          <span className="task-copy">
-           <b>{t[0]}</b>
-           <small>{t[1]}</small>
-          </span>
-          <span className="duration">{t[2]} min</span>
-         </button>
+          <button
+           className="task-main"
+           onClick={() => toggleTask(task.id)}
+          >
+           <span className="check">
+            {checked ? <Check size={15}/> : null}
+           </span>
+
+           <span className="task-copy">
+            <b>{task.name}</b>
+            <small>{task.description}</small>
+            {task.isCustom && (
+             <small className="task-time">
+              <Clock size={12}/>
+              {task.startTime || '未设置'}
+              {task.endTime ? ` — ${task.endTime}` : ''}
+              {task.remind && <><Bell size={12}/> 提醒已开启</>}
+             </small>
+            )}
+           </span>
+
+           <span className="duration">
+            {task.duration} min
+           </span>
+          </button>
+
+          {task.isCustom && (
+           <div className="task-actions">
+            <button
+             aria-label="编辑任务"
+             onClick={() => openEdit(task)}
+            >
+             <Pencil size={15}/>
+            </button>
+            <button
+             aria-label="删除任务"
+             onClick={() => deleteTask(task)}
+            >
+             <Trash2 size={15}/>
+            </button>
+           </div>
+          )}
+         </div>
         )
        }) : (
         <div className="empty">
@@ -384,15 +617,9 @@ function App() {
        )}
       </div>
 
-      <div className="add-row">
-       <input
-        value={custom}
-        onChange={e => setCustom(e.target.value)}
-        onKeyDown={e => e.key==='Enter'&&addTask()}
-        placeholder="添加一个自己的小任务…"
-       />
-       <button onClick={addTask}><Plus size={18}/></button>
-      </div>
+      <button className="add-task-button" onClick={openAdd}>
+       <Plus size={18}/> 添加自己的任务
+      </button>
 
       <p className="tiny-note">
        完成任务就给糯米团子增加成长值。打卡记录只保存在当前设备。
@@ -409,7 +636,7 @@ function App() {
       </div>
 
       <div className="exam-list">
-       {upcoming.map((e,i) => {
+       {upcoming.map(e => {
         const days = Math.ceil(
          (new Date(e.date+'T00:00:00') -
           new Date(today+'T00:00:00')) / 86400000
@@ -453,9 +680,258 @@ function App() {
    <footer>
     <span>♡ 糯米团子陪你备考</span>
     <button onClick={reset}>
-     <RotateCcw size={13}/> 重置打卡
+     <RotateCcw size={13}/> 重置记录
     </button>
    </footer>
+
+   {editorOpen && (
+    <div className="task-modal-backdrop">
+     <div className="task-modal">
+      <div className="task-modal-head">
+       <h2>{editingId ? '编辑任务' : '添加新任务'}</h2>
+       <button onClick={() => setEditorOpen(false)}>
+        <X size={20}/>
+       </button>
+      </div>
+
+      <label>任务名称</label>
+      <input
+       value={taskName}
+       onChange={e => setTaskName(e.target.value)}
+       placeholder="例如：复习财务管理第三章"
+       maxLength={40}
+      />
+
+      <label>安排日期</label>
+      <input
+       type="date"
+       value={taskDate}
+       onChange={e => setTaskDate(e.target.value)}
+      />
+
+      <div className="time-fields">
+       <div>
+        <label>开始时间</label>
+        <input
+         type="time"
+         value={startTime}
+         onChange={e => setStartTime(e.target.value)}
+        />
+       </div>
+       <div>
+        <label>结束时间</label>
+        <input
+         type="time"
+         value={endTime}
+         onChange={e => setEndTime(e.target.value)}
+        />
+       </div>
+      </div>
+
+      <label className="remind-option">
+       <input
+        type="checkbox"
+        checked={remind}
+        onChange={e => setRemind(e.target.checked)}
+       />
+       <Bell size={16}/> 开始时间到点提醒我
+      </label>
+
+      <p className="modal-tip">
+       开启提醒后，保存时会申请手机通知权限。若未授权，任务仍会保存。
+      </p>
+
+      <div className="modal-buttons">
+       <button
+        className="modal-cancel"
+        onClick={() => setEditorOpen(false)}
+       >
+        取消
+       </button>
+       <button className="modal-save" onClick={saveTask}>
+        保存任务
+       </button>
+      </div>
+     </div>
+    </div>
+   )}
+
+   {notice && (
+    <div className="notice-toast" onClick={() => setNotice('')}>
+     {notice}　×
+    </div>
+   )}
+
+   <style>{`
+    .task-row {
+     display:flex;
+     align-items:center;
+     gap:6px;
+    }
+    .task-main {
+     flex:1;
+     min-width:0;
+     display:flex;
+     align-items:center;
+     gap:10px;
+     border:0;
+     background:transparent;
+     color:inherit;
+     text-align:left;
+     padding:0;
+     cursor:pointer;
+    }
+    .task-actions {
+     display:flex;
+     gap:4px;
+     flex-shrink:0;
+    }
+    .task-actions button,
+    .task-modal-head button {
+     border:0;
+     background:transparent;
+     color:#9b8290;
+     padding:7px;
+     cursor:pointer;
+    }
+    .task-time {
+     display:flex;
+     align-items:center;
+     flex-wrap:wrap;
+     gap:4px;
+     margin-top:5px;
+     color:#a17d91;
+    }
+    .add-task-button {
+     width:100%;
+     display:flex;
+     align-items:center;
+     justify-content:center;
+     gap:7px;
+     padding:12px;
+     margin-top:12px;
+     border:1px dashed #dfa9bd;
+     border-radius:13px;
+     background:#fff7fa;
+     color:#b56f8d;
+     font-size:14px;
+     cursor:pointer;
+    }
+    .task-modal-backdrop {
+     position:fixed;
+     inset:0;
+     z-index:1000;
+     display:flex;
+     align-items:center;
+     justify-content:center;
+     padding:18px;
+     background:rgba(55,35,48,.42);
+    }
+    .task-modal {
+     width:100%;
+     max-width:420px;
+     max-height:90vh;
+     overflow:auto;
+     box-sizing:border-box;
+     padding:22px;
+     border-radius:20px;
+     background:#fffafc;
+     box-shadow:0 12px 40px rgba(60,30,45,.18);
+    }
+    .task-modal-head {
+     display:flex;
+     align-items:center;
+     justify-content:space-between;
+     margin-bottom:18px;
+    }
+    .task-modal-head h2 {
+     margin:0;
+     color:#694d5b;
+     font-size:20px;
+    }
+    .task-modal > label,
+    .time-fields label {
+     display:block;
+     margin:13px 0 7px;
+     color:#806576;
+     font-size:13px;
+     font-weight:600;
+    }
+    .task-modal input:not([type="checkbox"]) {
+     width:100%;
+     min-height:42px;
+     box-sizing:border-box;
+     padding:9px 11px;
+     border:1px solid #ead5df;
+     border-radius:10px;
+     outline:none;
+     background:white;
+     color:#594451;
+     font:inherit;
+    }
+    .task-modal input:focus {
+     border-color:#d99ab4;
+    }
+    .time-fields {
+     display:grid;
+     grid-template-columns:1fr 1fr;
+     gap:12px;
+    }
+    .remind-option {
+     display:flex !important;
+     align-items:center;
+     gap:8px;
+     margin-top:18px !important;
+     cursor:pointer;
+    }
+    .remind-option input {
+     width:17px;
+     height:17px;
+     accent-color:#d78eac;
+    }
+    .modal-tip {
+     margin:9px 0;
+     color:#a38c99;
+     font-size:12px;
+     line-height:1.6;
+    }
+    .modal-buttons {
+     display:flex;
+     gap:10px;
+     margin-top:20px;
+    }
+    .modal-buttons button {
+     flex:1;
+     padding:12px;
+     border:0;
+     border-radius:11px;
+     font-size:14px;
+     cursor:pointer;
+    }
+    .modal-cancel {
+     background:#f4edf1;
+     color:#846c79;
+    }
+    .modal-save {
+     background:#e9b5c9;
+     color:#704c5d;
+     font-weight:600;
+    }
+    .notice-toast {
+     position:fixed;
+     z-index:1200;
+     left:16px;
+     right:16px;
+     bottom:24px;
+     padding:13px 16px;
+     border-radius:12px;
+     background:#684f60;
+     color:white;
+     font-size:13px;
+     text-align:center;
+     cursor:pointer;
+    }
+   `}</style>
   </div>
  )
 }
